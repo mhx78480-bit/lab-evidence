@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#15152c">
+  <meta name="description" content="实验有据：记录、检查并绘制基础实验数据，图表可以回查到原始记录。">
+  <title>实验有据 · 实验数据工作台</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="实验项目">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div><strong>实验有据</strong><small>LAB EVIDENCE</small></div>
+      </div>
+      <button class="btn sidebar-create" id="create"><span aria-hidden="true">＋</span> 新建实验</button>
+      <div class="rail-caption">我的实验</div>
+      <div class="project-list" id="projects"></div>
+      <div class="sidebar-bottom">
+        <button class="rail-link" id="demo">↗ <span>弹簧实验示例</span></button>
+        <div class="device-note"><span></span> 数据保存在当前浏览器</div>
+      </div>
+    </aside>
+    <main class="workspace">
+      <header class="topbar">
+        <div class="breadcrumb">实验工作台 <span aria-hidden="true">/</span> <strong id="crumb">实验项目</strong></div>
+        <div class="top-actions">
+          <button class="btn btn-outline" id="import">↑ <span>导入</span></button>
+          <button class="btn btn-primary" id="export">↓ <span>导出成果</span></button>
+          <input type="file" id="file" accept=".csv,text/csv,.json,application/json" hidden>
+        </div>
+      </header>
+      <div class="page">
+        <section class="hero" aria-labelledby="project-name">
+          <div class="hero-heading">
+            <div class="eyebrow"><span class="status-dot"></span><span id="source"></span></div>
+            <h1 id="project-name"></h1>
+            <p id="project-description"></p>
+          </div>
+          <button class="btn btn-outline hero-edit" id="edit">编辑项目信息</button>
+        </section>
+        <div class="metrics" id="metrics"></div>
+        <nav class="tabs" aria-label="实验工作区">
+          <button class="tab" data-tab="chart"><span aria-hidden="true">▥</span> 图表与分析</button>
+          <button class="tab" data-tab="data"><span aria-hidden="true">▤</span> 实验记录</button>
+          <button class="tab" data-tab="quality"><span aria-hidden="true">◎</span> 数据检查 <small id="issue-count"></small></button>
+        </nav>
+        <section id="panel-chart" class="view">
+          <div class="chart-grid">
+            <article class="card plot-card">
+              <header class="card-header">
+                <h2>实验图表</h2>
+                <div class="segmented" aria-label="图表类型">
+                  <button data-chart="scatter">散点</button><button data-chart="line">折线</button><button data-chart="bar">柱状</button>
+                </div>
+              </header>
+              <div class="chart-canvas-wrap" id="chart-wrap"><canvas id="chart" role="img" aria-label="实验数据图表"></canvas><div class="plot-tooltip" id="plot-tooltip" hidden></div></div>
+              <footer class="plot-footer"><span id="chart-caption"></span><button class="btn text-btn" id="png">导出 PNG ↗</button></footer>
+            </article>
+            <div class="side-stack">
+              <article class="card inspector">
+                <header class="card-header"><h2>图表设置</h2><button class="btn text-btn" id="style">样式 ↗</button></header>
+                <div class="field-pair">
+                  <label for="x-col">X 轴<select id="x-col"></select></label>
+                  <label for="y-col">Y 轴<select id="y-col"></select></label>
+                </div>
+                <div class="fit-toggle">
+                  <div><strong>线性拟合</strong><small id="fit-hint">最小二乘法 · 拟合含截距</small></div>
+                  <label class="switch"><input type="checkbox" id="fit" aria-label="线性拟合"><span></span></label>
+                </div>
+                <div id="fit-result" class="fit-result"></div>
+              </article>
+              <article class="card provenance" id="provenance"></article>
+            </div>
+          </div>
+          <article class="card results" id="summary"></article>
+        </section>
+        <section id="panel-data" class="view" hidden>
+          <article class="card data-card">
+            <header class="card-header">
+              <div><h2>实验记录</h2><p>点击单元格编辑，离开单元格时保存。</p></div>
+              <div class="buttons"><button class="btn btn-outline" id="columns">管理列</button><button class="btn btn-primary" id="add-row">＋ 添加行</button></div>
+            </header>
+            <div class="table-toolbar"><div class="segmented" aria-label="记录版本"><button id="working">工作数据</button><button id="original">原始快照</button></div><span id="record-note"></span></div>
+            <div id="data-table" class="table-scroll"></div>
+          </article>
+        </section>
+        <section id="panel-quality" class="view" hidden><article class="card" id="quality"></article></section>
+        <footer class="page-footer"><strong>实验有据</strong><span>大学基础实验数据工作台</span></footer>
+      </div>
+    </main>
+  </div>
+  <dialog id="dialog" aria-labelledby="dialog-title"><form id="dialog-form"><div class="dialog-heading"><h2 id="dialog-title"></h2><button type="button" class="btn dialog-close" aria-label="关闭">×</button></div><div class="dialog-content" id="dialog-content"></div><p id="dialog-error" class="dialog-error" role="alert" hidden></p><div class="dialog-actions"><button type="button" class="btn btn-outline dialog-close">取消</button><button type="submit" class="btn btn-primary" id="dialog-submit">保存</button></div></form></dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>

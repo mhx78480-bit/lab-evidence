@@ -1,0 +1,12 @@
+{
+  "name": "lab-evidence",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "start": "node serve.mjs",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
