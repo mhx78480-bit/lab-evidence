@@ -20,6 +20,7 @@
       <div class="project-list" id="projects"></div>
       <div class="sidebar-bottom">
         <button class="rail-link" id="demo">↗ <span>弹簧实验示例</span></button>
+        <button class="rail-link" id="ntc-demo"><span>NTC 线性化示例</span></button>
         <div class="device-note"><span></span> 数据保存在当前浏览器</div>
       </div>
     </aside>
@@ -65,6 +66,10 @@
                 <div class="field-pair">
                   <label for="x-col">X 轴<select id="x-col"></select></label>
                   <label for="y-col">Y 轴<select id="y-col"></select></label>
+                </div>
+                <div class="fit-toggle" id="ntc-controls">
+                  <div><strong>NTC 线性化</strong><small id="ntc-hint">温度与电阻的坐标变换</small></div>
+                  <label class="switch"><input type="checkbox" id="ntc" aria-label="NTC 线性化"><span></span></label>
                 </div>
                 <div class="fit-toggle">
                   <div><strong>线性拟合</strong><small id="fit-hint">最小二乘法 · 拟合含截距</small></div>

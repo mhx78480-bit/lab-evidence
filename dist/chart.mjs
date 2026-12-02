@@ -50,9 +50,9 @@ export function drawChart(canvas, width, height, project, analysis, selected = [
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, width, height);
   const { x, y, type, title, xLabel, yLabel, color } = project.chart;
-  const horizontal = xLabel || columnLabel(project.columns[x]);
-  const vertical = yLabel || columnLabel(project.columns[y]);
-  const heading = title || `${project.columns[y].name}与${project.columns[x].name}的关系`;
+  const horizontal = analysis.transform ? '1/T (K⁻¹)' : xLabel || columnLabel(project.columns[x]);
+  const vertical = analysis.transform ? 'ln(R / 1 Ω)' : yLabel || columnLabel(project.columns[y]);
+  const heading = title || (analysis.transform ? 'NTC 线性化拟合' : `${project.columns[y].name}与${project.columns[x].name}的关系`);
   ctx.fillStyle = '#27243e';
   ctx.textAlign = 'center';
   ctx.font = `600 14px ${font}`;
@@ -157,7 +157,7 @@ export function drawChart(canvas, width, height, project, analysis, selected = [
     ctx.font = `11px ${font}`;
     ctx.fillStyle = '#65647a';
     const fit = analysis.regression;
-    const method = fit ? ` · 拟合斜率 ${format(fit.slope)} · R² ${format(fit.r2)}` : bars ? ' · 柱高为组内均值' : '';
+    const method = fit ? ` · ${analysis.transform ? 'B' : '拟合斜率'} ${format(fit.slope)}${analysis.transform ? ' K' : ''} · R² ${format(fit.r2)}` : bars ? ' · 柱高为组内均值' : '';
     ctx.fillText(textFit(ctx, `${project.name} · ${project.source} · 纳入 ${analysis.points.length} 条 / 共 ${project.rows.length} 条${method}`, width - 24), width / 2, height - 12);
   }
   return locations;

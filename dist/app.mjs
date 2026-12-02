@@ -1,4 +1,4 @@
-import { analyze, columnLabel, csvString, demoProject, makeProject, numeric, parseCsv, restoreProject } from './model.mjs';
+import { analyze, columnLabel, csvString, demoProject, makeProject, ntcConfig, ntcDemoProject, numeric, parseCsv, restoreProject } from './model.mjs';
 import { drawChart, format } from './chart.mjs';
 
 const $ = id => document.getElementById(id);
@@ -8,7 +8,7 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 })[char]);
 const chartNames = { scatter: '散点图', line: '折线图', bar: '柱状图' };
-const issueNames = { empty: '空值', number: '格式', duplicate: '重复' };
+const issueNames = { empty: '空值', number: '格式', duplicate: '重复', domain: '变换范围' };
 const starter = demoProject();
 let state = { projects: [starter], active: starter.id };
 let tab = 'chart', version = 'working', selected = [], locations = [], analysis;
@@ -93,8 +93,15 @@ function renderChart(project) {
   elements('[data-chart]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.chart === chart.type)));
   $('x-col').innerHTML = selectOptions(project.columns, chart.x);
   $('y-col').innerHTML = selectOptions(project.columns, chart.y);
-  $('fit').checked = chart.fit && chart.type === 'scatter';
-  $('fit').disabled = chart.type !== 'scatter';
+  const transform = analysis.transform;
+  const eligible = chart.type === 'scatter' && !!ntcConfig(project);
+  $('ntc-controls').hidden = chart.type !== 'scatter';
+  $('ntc').checked = !!transform;
+  $('ntc').disabled = !eligible;
+  $('ntc-hint').textContent = transform ? `X = ${transform.xFormula}，Y = ${transform.yFormula}`
+    : eligible ? '将温度与电阻换算后拟合' : 'X 选 ℃ 或 K，Y 选 Ω、kΩ 或 MΩ';
+  $('fit').checked = chart.type === 'scatter' && (chart.fit || !!transform);
+  $('fit').disabled = chart.type !== 'scatter' || !!transform;
   $('fit-hint').textContent = chart.type === 'scatter' ? '最小二乘法 · 拟合含截距' : '切换至散点图后可用';
   const fit = analysis.regression;
   const fitBox = $('fit-result');
@@ -103,7 +110,7 @@ function renderChart(project) {
   const unitY = project.columns[chart.y].unit;
   const slopeUnit = unitX && unitY ? ` ${escape(unitY)}/${escape(unitX)}` : '';
   fitBox.innerHTML = fit
-    ? `<strong>y = ${format(fit.slope)}x ${fit.intercept < 0 ? '−' : '+'} ${format(Math.abs(fit.intercept))}</strong>斜率 ${format(fit.slope)}${slopeUnit} · R² ${format(fit.r2)}`
+    ? `<strong>y = ${format(fit.slope)}x ${fit.intercept < 0 ? '−' : '+'} ${format(Math.abs(fit.intercept))}</strong>${transform ? `B = ${format(fit.slope, 6)} K · 25 ℃ 温度系数 ${format(-100 * fit.slope / 298.15 ** 2, 4)}%/℃` : `斜率 ${format(fit.slope)}${slopeUnit}`} · R² ${format(fit.r2)}`
     : '拟合需要至少两个有效点，且 X 值不能完全相同。';
   $('chart-caption').textContent = chart.type === 'bar' ? '柱高为该 X 分组的 Y 均值 · 点击柱体查来源'
     : `点击图中数据点查来源${chart.type === 'line' ? ' · 按 X 升序连线' : fit ? ' · 虚线为拟合线' : ''}`;
@@ -126,7 +133,7 @@ function renderProvenance() {
   const relevant = selected.length ? selected : analysis.omitted;
   const valid = selected.length ? analysis.points.filter(point => selected.includes(point.ids[0])) : [];
   const residual = valid.length === 1 && analysis.regression ? valid[0].y - analysis.regression.predict(valid[0].x) : null;
-  const unit = current().columns[current().chart.y].unit;
+  const unit = analysis.transform ? '' : current().columns[current().chart.y].unit;
   box.innerHTML = `<header class="card-header"><h2>数据来源</h2>
     <button class="btn text-btn" data-show="${selected.length ? 'clear' : 'data'}">${selected.length ? '清除选择' : '查看记录 ↗'}</button></header>
     <div class="evidence-body"><p>${selected.length ? '所选结果来自以下记录。' : `纳入 ${analysis.points.length} 条记录，未纳入 ${count} 条。`}</p>
@@ -136,7 +143,7 @@ function renderProvenance() {
 }
 
 function renderSummary(project) {
-  $('summary').innerHTML = `<header class="card-header"><div><h2>分组统计</h2><p>汇总已纳入图表的 ${escape(columnLabel(project.columns[project.chart.y]))}，标准差采用 n−1。</p></div>
+  $('summary').innerHTML = `<header class="card-header"><div><h2>分组统计</h2><p>汇总已纳入图表的 ${analysis.transform ? 'ln(R / 1 Ω)' : escape(columnLabel(project.columns[project.chart.y]))}，标准差采用 n−1。</p></div>
     <label class="group-control">分组列<select id="group-col">${selectOptions(project.columns, project.chart.group)}</select></label></header>
     ${analysis.groups.length ? `<div class="table-scroll"><table><thead><tr><th scope="col">组别</th><th scope="col">样本数</th><th scope="col">均值</th><th scope="col">样本标准差</th><th scope="col">记录来源</th></tr></thead><tbody>
     ${analysis.groups.map((group, index) => `<tr><td>${escape(group.label)}</td><td>${group.ids.length}</td><td>${format(group.mean)}</td><td>${format(group.sd)}</td><td><button class="pill" data-group="${index}">查看 ${group.ids.length} 条 ↗</button></td></tr>`).join('')}
@@ -260,6 +267,7 @@ function editColumns() {
     if (columns.some(column => !column.name)) throw new Error('列名不能为空。');
     if (new Set(columns.map(columnLabel)).size !== columns.length) throw new Error('列名和单位组合不能重复。');
     project.columns = columns;
+    if (!ntcConfig(project)) project.chart.ntc = false;
     project.rows.forEach(row => { while (row.cells.length < columns.length) row.cells.push(''); });
     update();
   });
@@ -325,11 +333,13 @@ function exportData(type) {
       toast('已导出图表 PNG。');
     }, 'image/png');
   } else if (type === 'json') {
-    const { regression, groups, omitted, points, issues } = analysis;
+    const { regression, groups, omitted, points, issues, transform } = analysis;
     const report = {
       schemaVersion: 1, exportedAt: new Date().toISOString(), project,
       analysis: {
         included: points.map(point => point.ids[0]), omitted, issues, groups,
+        transformation: transform && { method: 'ntc', xColumn: project.chart.x, yColumn: project.chart.y, ...transform },
+        derivedCoordinates: transform ? points.map(point => ({ row: point.ids[0], x: point.x, y: point.y })) : [],
         regression: regression && { slope: regression.slope, intercept: regression.intercept, r2: regression.r2 },
         residuals: regression ? points.map(point => ({ row: point.ids[0], residual: point.y - regression.predict(point.x) })) : []
       }
@@ -394,6 +404,7 @@ const actions = {
   create: () => projectInfo(true), edit: () => projectInfo(), columns: editColumns, style: editStyle,
   import: () => $('file').click(), export: openExport, png: () => exportData('png'), 'add-row': addRow,
   demo: () => changeProject(demoProject()),
+  'ntc-demo': () => changeProject(ntcDemoProject()),
   working: () => { version = 'working'; render(); },
   original: () => { version = 'original'; render(); }
 };
@@ -434,6 +445,10 @@ document.addEventListener('change', event => {
     chart[key] = Number(target.value);
     if (key === 'x') chart.xLabel = '';
     if (key === 'y') chart.yLabel = '';
+    if (!ntcConfig(current())) chart.ntc = false;
+    update();
+  } else if (target.id === 'ntc') {
+    current().chart.ntc = target.checked;
     update();
   } else if (target.id === 'fit') {
     current().chart.fit = target.checked;

@@ -79,6 +79,21 @@ export function numeric(value) {
   return Number.isFinite(number) ? number : null;
 }
 
+export function ntcConfig(project) {
+  const { x, y } = project.chart;
+  const unit = index => project.columns[index].unit.normalize('NFKC').trim();
+  const temperature = unit(x);
+  const resistance = unit(y);
+  const factor = new Map([['Ω', 1], ['kΩ', 1000], ['MΩ', 1e6]]).get(resistance);
+  if (!['°C', 'K'].includes(temperature) || factor === undefined || x === y) return null;
+  return {
+    offset: temperature === 'K' ? 0 : 273.15,
+    factor,
+    xFormula: temperature === 'K' ? '1/T' : '1/(t + 273.15)',
+    yFormula: factor === 1 ? 'ln(R / 1 Ω)' : `ln(${factor} × R数值)`
+  };
+}
+
 export function makeProject(name, matrix, source) {
   const [headers, ...records] = matrix;
   const columns = headers.map((header, index) => {
@@ -105,6 +120,17 @@ export function demoProject() {
   return project;
 }
 
+export function ntcDemoProject() {
+  const rows = ['0', '10', '25', '40', '55', '60'].map(t => {
+    const resistance = 10 * Math.exp(3400 * (1 / (Number(t) + 273.15) - 1 / 298.15));
+    return [t, resistance.toFixed(4)];
+  });
+  const project = makeProject('NTC 热敏电阻示例', [['温度 (℃)', '电阻 (kΩ)'], ...rows], '内置模拟数据');
+  project.description = '由 B = 3400 K、25 ℃ 电阻为 10 kΩ 的模型生成，供复算和检查。';
+  project.chart.ntc = true;
+  return project;
+}
+
 export function restoreProject(report) {
   const p = report?.project;
   const validText = value => typeof value === 'string';
@@ -128,6 +154,7 @@ export function restoreProject(report) {
       !['scatter', 'line', 'bar'].includes(chart?.type) ||
       ![chart.x, chart.y, chart.group].every(i => Number.isInteger(i) && i >= 0 && i < columns.length) ||
       ![chart.title, chart.xLabel, chart.yLabel, chart.color].every(validText) ||
+      (chart.ntc !== undefined && typeof chart.ntc !== 'boolean') ||
       typeof chart.fit !== 'boolean' || !/^#[0-9a-f]{6}$/i.test(chart.color)) {
     throw new Error('无法恢复项目。请选择本工具导出的有效分析记录 JSON。');
   }
@@ -182,14 +209,23 @@ export function fitLine(points) {
 }
 
 export function analyze(project) {
-  const { x, y, group, type, fit } = project.chart;
+  const { x, y, group, type, fit, ntc } = project.chart;
+  const transform = type === 'scatter' && ntc ? ntcConfig(project) : null;
   const issues = inspectRows(project);
   const points = [];
   const groups = new Map();
   const omitted = [];
   for (const row of project.rows) {
-    const xv = type === 'bar' ? row.cells[x].trim() : numeric(row.cells[x]);
-    const yv = numeric(row.cells[y]);
+    const rawX = type === 'bar' ? row.cells[x].trim() : numeric(row.cells[x]);
+    const rawY = numeric(row.cells[y]);
+    let xv = rawX, yv = rawY;
+    if (transform && !row.excluded) {
+      const kelvin = rawX === null ? null : rawX + transform.offset;
+      xv = kelvin > 0 && Number.isFinite(1 / kelvin) ? 1 / kelvin : null;
+      yv = rawY > 0 ? Math.log(rawY) + Math.log(transform.factor) : null;
+      if (rawX !== null && xv === null) issues.push({ row: row.id, col: x, kind: 'domain', message: '该温度无法换算为有效的 1/T，请检查绝对温度是否大于零' });
+      if (rawY !== null && yv === null) issues.push({ row: row.id, col: y, kind: 'domain', message: '电阻必须大于零才能取自然对数' });
+    }
     if (row.excluded || xv === null || xv === '' || yv === null) {
       omitted.push(row.id);
       continue;
@@ -217,7 +253,7 @@ export function analyze(project) {
   } else if (type === 'line') {
     plot = [...points].sort((a, b) => a.x - b.x);
   }
-  return { issues, points, plot, omitted, groups: summarize(groups), regression: type === 'scatter' && fit ? fitLine(points) : null };
+  return { issues, points, plot, omitted, transform, groups: summarize(groups), regression: type === 'scatter' && (fit || transform) ? fitLine(points) : null };
 }
 
 export function columnLabel(column) {

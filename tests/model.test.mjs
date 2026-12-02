@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyze, csvString, demoProject, fitLine, makeProject, parseCsv, restoreProject } from '../dist/model.mjs';
+import { analyze, csvString, demoProject, fitLine, makeProject, ntcDemoProject, parseCsv, restoreProject } from '../dist/model.mjs';
 
 test('CSV preserves quoted commas, newlines, Chinese text and trailing blanks', () => {
   const matrix = [['组别', '备注', '值'], ['甲,一', '跨行\n“备注”与"引号"', ''], ['乙', '普通', '-3.25']];
@@ -49,4 +49,27 @@ test('a backup restores a new copy and validates data before rendering', () => {
   assert.deepEqual(analyze(copy).issues, analyze(project).issues);
   delete project.rows[0].cells[0];
   assert.throws(() => restoreProject(JSON.parse(JSON.stringify({ schemaVersion: 1, project }))), /无法恢复/);
+});
+
+test('NTC computes from current readings, preserves the snapshot and locates domain errors', () => {
+  const project = ntcDemoProject();
+  const initial = analyze(project);
+  assert.equal(initial.points.length, 6);
+  assert.ok(Math.abs(initial.regression.slope - 3400) < 0.1);
+  assert.equal(initial.points[2].x, 1 / 298.15);
+  assert.ok(Math.abs(initial.points[2].y - Math.log(10000)) < 1e-12);
+  project.rows[2].cells[1] = '0';
+  const invalid = analyze(project);
+  assert.deepEqual(invalid.omitted, [3]);
+  assert.ok(invalid.issues.some(issue => issue.row === 3 && issue.col === 1 && issue.kind === 'domain'));
+  assert.equal(project.original.rows[2].cells[1], '10.0000');
+  project.rows[2].cells[1] = '14';
+  project.rows[0].cells[0] = '-273.15';
+  assert.deepEqual(analyze(project).omitted, [1]);
+  project.rows[0].cells[0] = '0';
+  assert.notEqual(analyze(project).regression.slope, initial.regression.slope);
+  const restored = restoreProject(JSON.parse(JSON.stringify({ schemaVersion: 1, project })));
+  assert.equal(analyze(restored).regression.slope, analyze(project).regression.slope);
+  project.chart.type = 'line';
+  assert.equal(analyze(project).transform, null);
 });
